@@ -94,6 +94,8 @@ let okuyucu = null;
 const $ = id => document.getElementById(id);
 const bugun = () => new Date().toISOString().slice(0, 10);
 const norm = s => String(s ?? '').toLocaleUpperCase('tr-TR').replace(/\s+/g, '');
+// 04.12.2026: etiket QR'ında ALT/ÜST arasındaki "/" düşüyordu → kumaşı yalnız harf+rakamla karşılaştır
+const kumasNorm = s => norm(s).replace(/[^0-9A-ZÇĞİÖŞÜ]/g, '');
 const musNorm = s => { const t = norm(s); return /^\d+$/.test(t) ? t.replace(/^0+/, '') : t; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -154,15 +156,29 @@ async function qrIsle(metin) {
   const [, sip, mus, urun, kumas] = p;
   try { await yukle(); } catch (e) {}
   let aday = DATA.filter(d => norm(d.SIP_NO) === norm(sip) && musNorm(d.MUSTERI) === musNorm(mus) && norm(d.URUN) === norm(urun));
-  const tam = aday.filter(d => norm(d.KUMAS) === norm(kumas));
+  const tam = aday.filter(d => kumasNorm(d.KUMAS) === kumasNorm(kumas));
   if (tam.length) aday = tam;
   if (!aday.length) {
     $('sonuc').innerHTML = '<div class="hata">Bu ürün açık listede yok (gönderilmiş ya da listeden çıkmış olabilir).<br><b>' +
       esc(sip + ' · ' + mus + ' · ' + urun + ' · ' + kumas) + '</b></div>';
     return;
   }
+  // 04.12.2026: kumaş tutmadı ve aynı üründen birden fazla satır var → tahmin etme, paketlemeci seçsin
+  if (!tam.length && aday.length > 1) { secimGoster(aday, kumas); return; }
   const bekleyen = aday.filter(d => !d.PAKETLENDI_TARIH);
-  kartGoster((bekleyen.length ? bekleyen : aday)[0], aday.length > 1 && tam.length === 0);
+  kartGoster((bekleyen.length ? bekleyen : aday)[0], false);
+}
+
+function secimGoster(aday, kumas) {
+  $('sonuc').innerHTML = '<div class="panel" style="margin-top:12px">' +
+    '<div class="uyari">Etiketteki kumaş listedeki hiçbir satırla birebir tutmadı. Etiketteki kumaşa bakıp doğru satırı seç:</div>' +
+    '<div class="sub" style="margin:8px 0">Etiket QR kumaşı: <b>' + esc(kumas) + '</b></div>' +
+    '<div class="liste" id="secim-liste">' + aday.map(d => '<div data-id="' + esc(d.ID) + '">' + (d.PAKETLENDI_TARIH ? '✓ ' : '') +
+      '<b>' + esc(d.URUN) + '</b> · ' + esc(d.KUMAS) + '<br><span class="sub">' + esc(d.SIP_NO) + ' · ' + esc(d.MUSTERI) + ' · ' +
+      (d.KALAN || d.ADET) + ' adet' + (d.PAKET_ADET && !d.PAKETLENDI_TARIH ? ' · 📦 ' + d.PAKET_ADET + ' paketli' : '') + '</span></div>').join('') +
+    '</div><button class="btn" style="width:100%;margin-top:8px" onclick="$(\'sonuc\').innerHTML=\'\'">Vazgeç</button></div>';
+  $('secim-liste').querySelectorAll('[data-id]').forEach(el => el.onclick = () => kartGoster(aday.find(d => d.ID === el.dataset.id), false));
+  window.scrollTo(0, document.getElementById('sonuc').offsetTop - 10);
 }
 
 // --- ürün kartı + işaretleme ---
