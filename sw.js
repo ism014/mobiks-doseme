@@ -1,7 +1,7 @@
 // MOBİKS uygulama servisi (03.11.2026). Sayfalar her zaman ÖNCE internetten alınır (güncel kalsın);
 // internet yoksa son kaydedilen kopya açılır. Veri (Google Apps Script) asla önbelleğe alınmaz.
-const SURUM = "mobiks-v7";
-const KABUK = ["./index.html", "./paket.html", "./manifest.json", "./manifest-paket.json",
+const SURUM = "mobiks-v8";   // 16.12.2026: yukleme.html + paket sekmeleri
+const KABUK = ["./index.html", "./paket.html", "./yukleme.html", "./manifest.json", "./manifest-paket.json",
   "./ikon-usta-192.png", "./ikon-paket-192.png"];
 
 self.addEventListener("install", e => {
