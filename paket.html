@@ -52,6 +52,16 @@ details summary{cursor:pointer;color:var(--muted);font-weight:700}
 .modbar .m-yukle{border-color:#f59e0b;color:#f59e0b;background:transparent}
 .modbar .m-paket.on{background:#2563eb;color:#fff}
 .modbar .m-yukle.on{background:#f59e0b;color:#0f1419}
+/* 29.12.2026 (Eren): önce firma (ZİVELLA / SOFALINE), altında PAKETLEME / YÜKLEME */
+.firmabar{display:flex;gap:8px;margin-bottom:8px}
+.firmabar button{flex:1;min-width:0;padding:13px 6px 11px;border-radius:12px;border:2px solid var(--f);background:transparent;color:var(--fy);font:inherit;font-size:17px;font-weight:900;cursor:pointer}
+.firmabar button small{display:block;font-size:11px;font-weight:700;margin-top:2px}
+.firmabar .f-ziv{--f:#c2560c;--fy:#fb923c}.firmabar .f-sof{--f:#0d9488;--fy:#2dd4bf}
+.firmabar button.on{background:var(--f);color:#fff}
+.firmabar .f-sof.on{background:#0f766e}
+body.sofaline{--bg:#08211f;--panel:#0f302d;--panel2:#16403c;--border:#245a54}
+.yanlis{background:#b91c1c;color:#fff;border-radius:14px;padding:18px 14px;margin-top:12px;text-align:center;font-size:16px;font-weight:700;line-height:1.45}
+.yanlis b{display:block;font-size:23px;font-weight:900;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -60,6 +70,7 @@ details summary{cursor:pointer;color:var(--muted);font-weight:700}
   <div><h1>📦 MOBIKS Paketleme</h1><div class="sub" id="durum-yazi">Bağlanıyor...</div></div>
   <button class="btn" id="cikis-btn" onclick="cikis()" style="display:none">Çıkış</button>
 </header>
+<nav class="firmabar" aria-label="Firma"><button type="button" class="f-ziv" data-firma="ZIVELLA">🪑 ZİVELLA<small></small></button><button type="button" class="f-sof" data-firma="SOFALINE">🛋️ SOFALINE<small></small></button></nav>
 <nav class="modbar"><a class="m-paket on" href="paket.html">📦 PAKETLEME</a><a class="m-yukle" href="yukleme.html">🚚 YÜKLEME</a></nav>
 
 <div class="panel pin" id="giris" style="display:none">
@@ -107,6 +118,49 @@ const kumasNorm = s => norm(s).replace(/[^0-9A-ZÇĞİÖŞÜ]/g, '');
 const musNorm = s => { const t = norm(s); return /^\d+$/.test(t) ? t.replace(/^0+/, '') : t; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+const OKUT_YAZI = '📦 PAKET QR OKUT';
+function firmaDegisti() { durumYaz(); gecmisCiz(); }
+function durumYaz() {
+  $('durum-yazi').textContent = FIRMA_AD[FIRMA] + ' · ' + firmaVeri().length + ' açık ürün · ' + new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'});
+}
+// ---------------- firma (29.12.2026) ----------------
+// Sayfa hep ZİVELLA ile açılır; Sofaline'ı paketlemeci butonla seçer. Paketleme ↔ yükleme geçişinde seçim korunur (#sofaline).
+const FIRMA_AD = {ZIVELLA: 'ZİVELLA', SOFALINE: 'SOFALINE'};
+let FIRMA = location.hash === '#sofaline' ? 'SOFALINE' : 'ZIVELLA';
+const firmaOf = d => (d.KAYNAK === 'SOFALINE' || norm(d.MUSTERI) === 'SOFALINE') ? 'SOFALINE' : 'ZIVELLA';
+const firmaVeri = () => DATA.filter(d => firmaOf(d) === FIRMA);
+const qrFirma = mus => norm(mus) === 'SOFALINE' ? 'SOFALINE' : 'ZIVELLA';   // QR'ın müşteri alanı
+function firmaCiz() {
+  document.body.classList.toggle('sofaline', FIRMA === 'SOFALINE');
+  document.querySelectorAll('.firmabar button').forEach(b => {
+    const f = b.dataset.firma;
+    b.classList.toggle('on', f === FIRMA);
+    b.setAttribute('aria-pressed', f === FIRMA);
+    b.querySelector('small').textContent = DATA.length ? DATA.filter(d => firmaOf(d) === f).length + ' ürün' : '';
+  });
+  const ek = FIRMA === 'SOFALINE' ? '#sofaline' : '';
+  document.querySelector('.m-paket').href = 'paket.html' + ek;
+  document.querySelector('.m-yukle').href = 'yukleme.html' + ek;
+  $('okut-btn').textContent = OKUT_YAZI + ' · ' + FIRMA_AD[FIRMA];
+}
+async function firmaSec(f) {
+  if (f === FIRMA) return;
+  FIRMA = f;
+  history.replaceState(null, '', f === 'SOFALINE' ? '#sofaline' : location.pathname + location.search);
+  SECILI = null; SECILI_MAX = 0;
+  $('sonuc').innerHTML = ''; $('ara').value = ''; $('ara-liste').innerHTML = '';
+  firmaDegisti();
+  firmaCiz();
+  if (okuyucu) { try { await okuyucu.stop(); } catch (e) {} $('reader').innerHTML = ''; $('okut-btn').disabled = false; }   // açık kamera eski firmada kalmasın
+}
+function yanlisFirma(f) {
+  $('sonuc').innerHTML = '<div class="yanlis"><b>⛔ BU ' + FIRMA_AD[f] + ' ETİKETİ</b>Şu an ' + FIRMA_AD[FIRMA] +
+    ' açık. Hiçbir şey kaydedilmedi.<br>' + FIRMA_AD[f] + ' çalışacaksan önce yukarıdan ' + FIRMA_AD[f] + ' butonuna bas.</div>';
+  try { navigator.vibrate && navigator.vibrate([300, 100, 300, 100, 300]); } catch (e) {}
+  window.scrollTo(0, $('sonuc').offsetTop - 10);
+}
+document.querySelectorAll('.firmabar button').forEach(b => b.addEventListener('click', () => firmaSec(b.dataset.firma)));
+
 async function api(params) {
   const u = API_URL + '?' + new URLSearchParams(params).toString();
   for (let i = 0; i < 4; i++) {
@@ -120,7 +174,7 @@ async function yukle() {
   $('durum-yazi').textContent = 'Liste yükleniyor...';
   const j = await api({action: 'list'});
   DATA = j.rows || [];
-  $('durum-yazi').textContent = DATA.length + ' açık ürün · ' + new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'});
+  durumYaz(); firmaCiz();
 }
 
 function ekranAyarla() {
@@ -162,8 +216,11 @@ async function qrIsle(metin) {
   const p = String(metin).split('|');
   if (p[0] !== 'MBK1' || p.length < 5) { $('sonuc').innerHTML = '<div class="hata">Bu bir MOBIKS koli etiketi QR\'ı değil.</div>'; return; }
   const [, sip, mus, urun, kumas] = p;
+  const qf = qrFirma(mus);
+  if (qf !== FIRMA) { yanlisFirma(qf); return; }
   try { await yukle(); } catch (e) {}
-  let aday = DATA.filter(d => norm(d.SIP_NO) === norm(sip) && musNorm(d.MUSTERI) === musNorm(mus) && norm(d.URUN) === norm(urun));
+  if (qf !== FIRMA) { yanlisFirma(qf); return; }   // liste yüklenirken firma değiştiyse
+  let aday = firmaVeri().filter(d => norm(d.SIP_NO) === norm(sip) && musNorm(d.MUSTERI) === musNorm(mus) && norm(d.URUN) === norm(urun));
   const tam = aday.filter(d => kumasNorm(d.KUMAS) === kumasNorm(kumas));
   if (tam.length) aday = tam;
   if (!aday.length) {
@@ -245,13 +302,14 @@ async function duzelt() {
 }
 
 async function paketGonder(d, adet, mod) {
+  if (firmaOf(d) !== FIRMA) { yanlisFirma(firmaOf(d)); return; }
   const btn = $('isaretle-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Kaydediliyor...'; }
   try {
     const j = await api({action: 'paket', id: d.ID, adet: adet, mod: mod, pin: PIN});
     if (j.error) throw new Error(j.error);
     const g = JSON.parse(ls.get('mobiks_paket_gecmis', '[]'));
-    g.unshift({t: new Date().toISOString(), sip: d.SIP_NO, mus: d.MUSTERI, urun: d.URUN, kumas: d.KUMAS,
+    g.unshift({t: new Date().toISOString(), firma: firmaOf(d), sip: d.SIP_NO, mus: d.MUSTERI, urun: d.URUN, kumas: d.KUMAS,
                adet: mod === 'set' ? 0 : adet, toplam: j.paket_adet, kalan: j.kalan, duzelt: mod === 'set'});
     ls.set('mobiks_paket_gecmis', JSON.stringify(g.slice(0, 200)));
     const yazi = j.tamam ? '✓ TAMAMLANDI · ' + j.paket_adet + ' / ' + j.kalan + ' paketli'
@@ -268,7 +326,7 @@ async function paketGonder(d, adet, mod) {
 }
 
 function gecmisCiz() {
-  const g = JSON.parse(ls.get('mobiks_paket_gecmis', '[]')).filter(x => x.t.slice(0, 10) === bugun());
+  const g = JSON.parse(ls.get('mobiks_paket_gecmis', '[]')).filter(x => x.t.slice(0, 10) === bugun() && (x.firma || 'ZIVELLA') === FIRMA);
   $('gecmis').innerHTML = g.length ? g.map(x =>
     '<div>' + new Date(x.t).toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'}) + ' · <b>' +
     (x.duzelt ? 'düzeltme' : '+' + x.adet + ' ad.') + '</b> (' + (x.toplam ?? x.adet) + '/' + x.kalan + ') ' +
@@ -279,13 +337,14 @@ function gecmisCiz() {
 function araCiz() {
   const q = $('ara').value.toLocaleLowerCase('tr-TR').trim();
   if (q.length < 2) { $('ara-liste').innerHTML = ''; return; }
-  const s = DATA.filter(d => [d.SIP_NO, d.MUSTERI, d.URUN, d.KUMAS].join(' ').toLocaleLowerCase('tr-TR').includes(q)).slice(0, 30);
+  const s = firmaVeri().filter(d => [d.SIP_NO, d.MUSTERI, d.URUN, d.KUMAS].join(' ').toLocaleLowerCase('tr-TR').includes(q)).slice(0, 30);
   $('ara-liste').innerHTML = s.map(d => '<div data-id="' + esc(d.ID) + '">' + (d.PAKETLENDI_TARIH ? '✓ ' : '') + '<b>' + esc(d.URUN) + '</b> · ' +
     esc(d.KUMAS) + '<br><span class="sub">' + esc(d.SIP_NO) + ' · ' + esc(d.MUSTERI) + ' · ' + (d.KALAN || d.ADET) + ' adet' +
     (d.PAKET_ADET && !d.PAKETLENDI_TARIH ? ' · 📦 ' + d.PAKET_ADET + ' paketli' : '') + '</span></div>').join('') || '<div>Bulunamadı</div>';
   $('ara-liste').querySelectorAll('[data-id]').forEach(el => el.onclick = () => kartGoster(DATA.find(d => d.ID === el.dataset.id), false));
 }
 
+firmaCiz();
 ekranAyarla();
 yukle().catch(e => { $('durum-yazi').textContent = e.message; });
 </script>

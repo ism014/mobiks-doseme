@@ -58,6 +58,16 @@ details summary{cursor:pointer;color:var(--muted);font-weight:700}
 .modbar .m-yukle{border-color:#f59e0b;color:#f59e0b;background:transparent}
 .modbar .m-paket.on{background:#2563eb;color:#fff}
 .modbar .m-yukle.on{background:#f59e0b;color:#0f1419}
+/* 29.12.2026 (Eren): önce firma (ZİVELLA / SOFALINE), altında PAKETLEME / YÜKLEME */
+.firmabar{display:flex;gap:8px;margin-bottom:8px}
+.firmabar button{flex:1;min-width:0;padding:13px 6px 11px;border-radius:12px;border:2px solid var(--f);background:transparent;color:var(--fy);font:inherit;font-size:17px;font-weight:900;cursor:pointer}
+.firmabar button small{display:block;font-size:11px;font-weight:700;margin-top:2px}
+.firmabar .f-ziv{--f:#c2560c;--fy:#fb923c}.firmabar .f-sof{--f:#0d9488;--fy:#2dd4bf}
+.firmabar button.on{background:var(--f);color:#fff}
+.firmabar .f-sof.on{background:#0f766e}
+body.sofaline{--bg:#08211f;--panel:#0f302d;--panel2:#16403c;--border:#245a54}
+.yanlis{background:#b91c1c;color:#fff;border-radius:14px;padding:18px 14px;margin-top:12px;text-align:center;font-size:16px;font-weight:700;line-height:1.45}
+.yanlis b{display:block;font-size:23px;font-weight:900;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -66,6 +76,7 @@ details summary{cursor:pointer;color:var(--muted);font-weight:700}
   <div><h1>🚚 MOBIKS Yükleme</h1><div class="sub" id="durum-yazi">Bağlanıyor...</div></div>
   <button class="btn" id="cikis-btn" onclick="cikis()" style="display:none">Çıkış</button>
 </header>
+<nav class="firmabar" aria-label="Firma"><button type="button" class="f-ziv" data-firma="ZIVELLA">🪑 ZİVELLA<small></small></button><button type="button" class="f-sof" data-firma="SOFALINE">🛋️ SOFALINE<small></small></button></nav>
 <nav class="modbar"><a class="m-paket" href="paket.html">📦 PAKETLEME</a><a class="m-yukle on" href="yukleme.html">🚚 YÜKLEME</a></nav>
 <div class="onizleme" id="onizleme-bant" style="display:none">ÖNİZLEME — ürün listesi canlıdan okunuyor; yüklemeler sadece bu cihazda deneme olarak tutuluyor, siteye yazılmıyor.</div>
 
@@ -135,8 +146,58 @@ function koliYazi(urun, adet) {
 let PIN = ls.get('mobiks_paket_pin', '');   // paketleme sayfasıyla aynı giriş (paketlemeci kullanır)
 let DATA = [];          // açık ürün listesi (sitedeki)
 let YK = {araclar: [], kayit: []};   // araçlar + yükleme kayıtları
-let ARAC = ls.get('mobiks_yukleme_arac', '');
+let ARAC = '';
 let okuyucu = null;
+const OKUT_YAZI = '🚚 KOLİ QR OKUT';
+// Araçlar firmaya ayrılır: Sofaline araçlarının adı "SOFALINE ..." ile başlar; seçili araç her firma için ayrı hatırlanır.
+const aracFirma = a => /^SOFALINE\b/.test(String(a.AD || '')) ? 'SOFALINE' : 'ZIVELLA';
+const aracAnahtar = () => 'mobiks_yukleme_arac' + (FIRMA === 'SOFALINE' ? '_sofaline' : '');
+function durumYaz() {
+  $('durum-yazi').textContent = FIRMA_AD[FIRMA] + ' · ' + firmaVeri().length + ' açık ürün · ' + new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'});
+}
+function aracDogrula() {   // seçili araç yoksa ya da başka firmanınsa bırak
+  if (ARAC && !YK.araclar.some(a => a.ARAC === ARAC && aracFirma(a) === FIRMA)) ARAC = '';
+}
+function firmaDegisti() { ARAC = ls.get(aracAnahtar(), ''); aracDogrula(); durumYaz(); aracCiz(); listeCiz(); }
+// ---------------- firma (29.12.2026) ----------------
+// Sayfa hep ZİVELLA ile açılır; Sofaline'ı paketlemeci butonla seçer. Paketleme ↔ yükleme geçişinde seçim korunur (#sofaline).
+const FIRMA_AD = {ZIVELLA: 'ZİVELLA', SOFALINE: 'SOFALINE'};
+let FIRMA = location.hash === '#sofaline' ? 'SOFALINE' : 'ZIVELLA';
+const firmaOf = d => (d.KAYNAK === 'SOFALINE' || norm(d.MUSTERI) === 'SOFALINE') ? 'SOFALINE' : 'ZIVELLA';
+const firmaVeri = () => DATA.filter(d => firmaOf(d) === FIRMA);
+const qrFirma = mus => norm(mus) === 'SOFALINE' ? 'SOFALINE' : 'ZIVELLA';   // QR'ın müşteri alanı
+function firmaCiz() {
+  document.body.classList.toggle('sofaline', FIRMA === 'SOFALINE');
+  document.querySelectorAll('.firmabar button').forEach(b => {
+    const f = b.dataset.firma;
+    b.classList.toggle('on', f === FIRMA);
+    b.setAttribute('aria-pressed', f === FIRMA);
+    b.querySelector('small').textContent = DATA.length ? DATA.filter(d => firmaOf(d) === f).length + ' ürün' : '';
+  });
+  const ek = FIRMA === 'SOFALINE' ? '#sofaline' : '';
+  document.querySelector('.m-paket').href = 'paket.html' + ek;
+  document.querySelector('.m-yukle').href = 'yukleme.html' + ek;
+  $('okut-btn').textContent = OKUT_YAZI + ' · ' + FIRMA_AD[FIRMA];
+}
+async function firmaSec(f) {
+  if (f === FIRMA) return;
+  FIRMA = f;
+  history.replaceState(null, '', f === 'SOFALINE' ? '#sofaline' : location.pathname + location.search);
+  SECILI = null; SECILI_MAX = 0;
+  $('sonuc').innerHTML = ''; $('ara').value = ''; $('ara-liste').innerHTML = '';
+  firmaDegisti();
+  firmaCiz();
+  if (okuyucu) { try { await okuyucu.stop(); } catch (e) {} $('reader').innerHTML = ''; $('okut-btn').disabled = false; }   // açık kamera eski firmada kalmasın
+}
+function yanlisFirma(f) {
+  $('sonuc').innerHTML = '<div class="yanlis"><b>⛔ BU ' + FIRMA_AD[f] + ' ETİKETİ</b>Şu an ' + FIRMA_AD[FIRMA] +
+    ' açık. Hiçbir şey kaydedilmedi.<br>' + FIRMA_AD[f] + ' çalışacaksan önce yukarıdan ' + FIRMA_AD[f] + ' butonuna bas.</div>';
+  try { navigator.vibrate && navigator.vibrate([300, 100, 300, 100, 300]); } catch (e) {}
+  window.scrollTo(0, $('sonuc').offsetTop - 10);
+}
+document.querySelectorAll('.firmabar button').forEach(b => b.addEventListener('click', () => firmaSec(b.dataset.firma)));
+
+ARAC = ls.get(aracAnahtar(), '');
 
 // ---------------- sunucu ----------------
 async function api(params) {
@@ -189,8 +250,7 @@ async function listeYukle() {
   const [j, y] = await Promise.all([api({action: 'list'}), sunucu({action: 'yk_durum', pin: PIN})]);
   DATA = j.rows || [];
   if (y && y.ok) YK = {araclar: y.araclar || [], kayit: y.kayit || []};
-  if (ARAC && !YK.araclar.some(a => a.ARAC === ARAC)) ARAC = '';
-  $('durum-yazi').textContent = DATA.length + ' açık ürün · ' + new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'});
+  aracDogrula(); durumYaz(); firmaCiz();
   aracCiz(); listeCiz();
 }
 
@@ -226,9 +286,9 @@ const buAracta = id => { const k = YK.kayit.find(x => x.ID === id && x.ARAC === 
 
 function aracCiz() {
   const a = aracBul();
-  const secenek = aktifAraclar().map(x => '<option value="' + esc(x.ARAC) + '"' + (x.ARAC === ARAC ? ' selected' : '') + '>' +
+  const secenek = aktifAraclar().filter(x => aracFirma(x) === FIRMA).map(x => '<option value="' + esc(x.ARAC) + '"' + (x.ARAC === ARAC ? ' selected' : '') + '>' +
     esc(x.AD) + (x.DURUM === 'BITTI' ? ' (bitti)' : '') + '</option>').join('');
-  let h = '<div class="sub" style="margin-bottom:6px">ARAÇ</div>' +
+  let h = '<div class="sub" style="margin-bottom:6px">' + FIRMA_AD[FIRMA] + ' ARACI</div>' +
     '<select class="ara" onchange="aracSec(this.value)"><option value="">— araç seç —</option>' + secenek + '</select>' +
     '<button class="btn btn-w" onclick="aracAc()">＋ Yeni araç aç</button>';
   if (a) {
@@ -245,16 +305,16 @@ function aracCiz() {
   $('arac-panel').innerHTML = h;
   $('yukle-alan').style.display = a && a.DURUM === 'ACIK' ? 'block' : 'none';
 }
-function aracSec(v) { ARAC = v; ls.set('mobiks_yukleme_arac', v); $('sonuc').innerHTML = ''; aracCiz(); listeCiz(); }
+function aracSec(v) { ARAC = v; ls.set(aracAnahtar(), v); $('sonuc').innerHTML = ''; aracCiz(); listeCiz(); }
 async function aracAc() {
   const d = new Date(), gg = String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0');
   // 16.12.2026 (Eren): ad sorulmaz → "gg.aa Araç Yükleme" (aynı gün ikinci araç "... 2")
-  const n = YK.araclar.filter(a => String(a.ACILIS).slice(0, 10) === simdi().slice(0, 10)).length + 1;
-  const ad = gg + ' Araç Yükleme' + (n > 1 ? ' ' + n : '');
+  const f = FIRMA, n = YK.araclar.filter(a => aracFirma(a) === f && String(a.ACILIS).slice(0, 10) === simdi().slice(0, 10)).length + 1;
+  const ad = (f === 'SOFALINE' ? 'SOFALINE ' : '') + gg + ' Araç Yükleme' + (n > 1 ? ' ' + n : '');
   try {
     const j = await sunucu({action: 'yk_arac_ac', ad: ad.trim(), pin: PIN});
     if (j.error) throw new Error(j.error);
-    await listeYukle(); aracSec(j.arac.ARAC);
+    await listeYukle(); if (FIRMA === f) aracSec(j.arac.ARAC);
   } catch (e) { alert(e.message); }
 }
 async function aracDurum(durum) {
@@ -285,8 +345,11 @@ async function qrIsle(metin) {
   const p = String(metin).split('|');
   if (p[0] !== 'MBK1' || p.length < 5) { $('sonuc').innerHTML = '<div class="hata">Bu bir MOBIKS koli etiketi QR\'ı değil.</div>'; return; }
   const [, sip, mus, urun, kumas] = p;
+  const qf = qrFirma(mus);
+  if (qf !== FIRMA) { yanlisFirma(qf); return; }
   try { await listeYukle(); } catch (e) {}
-  let aday = DATA.filter(d => norm(d.SIP_NO) === norm(sip) && musNorm(d.MUSTERI) === musNorm(mus) && norm(d.URUN) === norm(urun));
+  if (qf !== FIRMA) { yanlisFirma(qf); return; }   // liste yüklenirken firma değiştiyse
+  let aday = firmaVeri().filter(d => norm(d.SIP_NO) === norm(sip) && musNorm(d.MUSTERI) === musNorm(mus) && norm(d.URUN) === norm(urun));
   const tam = aday.filter(d => kumasNorm(d.KUMAS) === kumasNorm(kumas));
   if (tam.length) aday = tam;
   if (!aday.length) {
@@ -382,6 +445,8 @@ async function duzelt() {
   await gonder(d, n, 'set');
 }
 async function gonder(d, adet, mod) {
+  if (firmaOf(d) !== FIRMA) { yanlisFirma(firmaOf(d)); return; }
+  if (!aracBul() || aracFirma(aracBul()) !== FIRMA) { alert('Önce ' + FIRMA_AD[FIRMA] + ' aracı seç.'); return; }
   const btn = $('isaretle-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Kaydediliyor...'; }
   try {
@@ -421,7 +486,7 @@ function araCiz() {
   const q = $('ara').value.toLocaleLowerCase('tr-TR').trim();
   if (q.length < 2) { $('ara-liste').innerHTML = ''; return; }
   const kel = q.split(/\s+/);
-  const s = DATA.filter(d => { const t = [d.SIP_NO, d.MUSTERI, d.URUN, d.KUMAS, d.CILA].join(' ').toLocaleLowerCase('tr-TR'); return kel.every(k => t.includes(k)); }).slice(0, 30);
+  const s = firmaVeri().filter(d => { const t = [d.SIP_NO, d.MUSTERI, d.URUN, d.KUMAS, d.CILA].join(' ').toLocaleLowerCase('tr-TR'); return kel.every(k => t.includes(k)); }).slice(0, 30);
   $('ara-liste').innerHTML = s.map(satirHtml).join('') || '<div>Bulunamadı</div>';
   $('ara-liste').querySelectorAll('[data-id]').forEach(el => el.onclick = () => kartGoster(DATA.find(d => d.ID === el.dataset.id)));
 }
@@ -440,9 +505,10 @@ function excelIndir() {
   l.download = 'YUKLEME ' + a.AD.replace(/[\\/:*?"<>|]/g, '-') + '.csv'; l.click();
 }
 
+firmaCiz();
 ekranAyarla();
 if (PIN) listeYukle().catch(e => { $('durum-yazi').textContent = e.message; });
-else api({action: 'list'}).then(j => { DATA = j.rows || []; $('durum-yazi').textContent = DATA.length + ' açık ürün'; }).catch(e => $('durum-yazi').textContent = e.message);
+else api({action: 'list'}).then(j => { DATA = j.rows || []; durumYaz(); firmaCiz(); }).catch(e => $('durum-yazi').textContent = e.message);
 </script>
 </body>
 </html>
