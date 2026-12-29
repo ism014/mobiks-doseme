@@ -239,6 +239,7 @@ h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:19px;font
     <button class="btn refresh" id="refresh-btn" onclick="yukle()" title="Yenile">⟳</button>
   </div>
 </header>
+<nav class="firmabar" aria-label="Firma"><button type="button" class="f-ziv" data-firma="ZIVELLA">🪑 ZİVELLA<small></small></button><button type="button" class="f-sof" data-firma="SOFALINE">🛋️ SOFALINE<small></small></button></nav>
 
 <div id="setup-section" class="setup-warning" style="display:none;">
   ⚙ <strong>İlk kurulum:</strong> Apps Script URL'i yapıştır.
@@ -498,7 +499,7 @@ function bugunIsaret() {
   const n = new Date();
   const ymd = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
   let say = 0;
-  DATA.forEach(d => ASAMALAR.forEach(a => {
+  firmaVeri().forEach(d => ASAMALAR.forEach(a => {
     const v = String(d[a.col] || '');
     if (v.startsWith(ymd) && !/\bOto$/.test(v)) say++;
   }));
@@ -567,11 +568,31 @@ function urunResmi(urun) {
 
 // Sipariş listesi sekmeleri (20.10.2026): TÜMÜ + her liste (KAYNAK). Son seçilen sekme hatırlanır.
 let aktifSekme = 'TUMU';
-// 29.12.2026 (Eren): SOFALINE Zivella'dan ayrı liste — Zivella toplamına (TUMU) girmez
-const AYRI_LISTELER = ['SOFALINE'];
-function ayriMi(d) { return AYRI_LISTELER.includes(d.KAYNAK); }
+// 29.12.2026 (Eren): paketleme/yükleme gibi iki büyük buton — her firma kendi ekranı, birbirine karışmaz.
+// Uygulama hep ZİVELLA ile açılır; #sofaline ile doğrudan Sofaline açılır.
+let FIRMA = location.hash === '#sofaline' ? 'SOFALINE' : 'ZIVELLA';
+function firmaOf(d) { return d.KAYNAK === 'SOFALINE' ? 'SOFALINE' : 'ZIVELLA'; }
+function firmaVeri() { return DATA.filter(d => firmaOf(d) === FIRMA); }
+function firmaSec(f) {
+  if (f === FIRMA) return;
+  FIRMA = f;
+  history.replaceState(null, '', f === 'SOFALINE' ? '#sofaline' : location.pathname + location.search);
+  aktivFiltre = 'all'; aramaText = ''; $('search-input').value = '';
+  render();
+  window.scrollTo(0, 0);
+}
+function firmaCiz() {
+  document.body.classList.toggle('sofaline', FIRMA === 'SOFALINE');
+  document.querySelectorAll('.firmabar button').forEach(b => {
+    const f = b.dataset.firma;
+    b.classList.toggle('on', f === FIRMA);
+    b.setAttribute('aria-pressed', f === FIRMA);
+    b.querySelector('small').textContent = DATA.filter(d => firmaOf(d) === f).length + ' ürün';
+  });
+}
+document.querySelectorAll('.firmabar button').forEach(b => b.addEventListener('click', () => firmaSec(b.dataset.firma)));
 try { aktifSekme = localStorage.getItem('mobiks_sekme') || 'TUMU'; } catch (e) {}
-function sekmeAdi(k) { return k === 'TUMU' ? 'ZİVELLA TÜMÜ' : (k === 'LİSTE' ? 'DEVAM EDEN' : String(k).replace(/^SİP\s*/, '')); }
+function sekmeAdi(k) { return k === 'TUMU' ? 'TÜMÜ' : (k === 'LİSTE' ? 'DEVAM EDEN' : String(k).replace(/^SİP\s*/, '')); }
 function sekmeSirasi(k) {
   if (k === 'LİSTE') return '0';
   const m = String(k).match(/(\d{2})\.(\d{2})/);
@@ -585,13 +606,13 @@ function sekmeSec(k) {
 }
 function sekmeleriCiz() {
   const say = {};
-  DATA.forEach(d => { const k = d.KAYNAK || 'LİSTE'; say[k] = (say[k] || 0) + 1; });
+  DATA.filter(d => firmaOf(d) === 'ZIVELLA').forEach(d => { const k = d.KAYNAK || 'LİSTE'; say[k] = (say[k] || 0) + 1; });
   const anahtarlar = Object.keys(say).sort((a, b) => sekmeSirasi(a).localeCompare(sekmeSirasi(b)));
   if (aktifSekme !== 'TUMU' && !say[aktifSekme]) aktifSekme = 'TUMU';
   const row = $('sekme-row');
   if (!row) return;
   row.innerHTML = '';
-  [['TUMU', DATA.filter(d => !ayriMi(d)).length]].concat(anahtarlar.map(k => [k, say[k]])).forEach(([k, n]) => {
+  [['TUMU', DATA.filter(d => firmaOf(d) === 'ZIVELLA').length]].concat(anahtarlar.map(k => [k, say[k]])).forEach(([k, n]) => {
     const b = document.createElement('button');
     b.className = 'sekme' + (k === aktifSekme ? ' active' : '');
     b.innerHTML = sekmeAdi(k) + '<span class="say">' + n + '</span>';
@@ -606,8 +627,10 @@ function sekmeleriCiz() {
 }
 
 function render() {
-  sekmeleriCiz();
-  const SDATA = aktifSekme === 'TUMU' ? DATA.filter(d => !ayriMi(d)) : DATA.filter(d => (d.KAYNAK || 'LİSTE') === aktifSekme);
+  firmaCiz();
+  $('sekme-row').hidden = FIRMA === 'SOFALINE';   // tarihli listeler sadece Zivella'da
+  if (FIRMA === 'ZIVELLA') sekmeleriCiz();
+  const SDATA = (FIRMA === 'SOFALINE' || aktifSekme === 'TUMU') ? firmaVeri() : firmaVeri().filter(d => (d.KAYNAK || 'LİSTE') === aktifSekme);
   const sayim = {bekliyor:0, kesildi:0, dikildi:0, dosendi:0, etiket:0, bitti:0};
   SDATA.forEach(d => sayim[durumKat(d)]++);
   // 05.11.2026 (Eren): etiketli ve paketlenen kalem değil ADET olarak görünsün
@@ -948,7 +971,7 @@ function kartYap(d) {
   sipRow.innerHTML = '<span class="sip-pill">Sip ' + (d.SIP_NO || '?') + '</span>' +
     '<span class="termin-pill termin-' + termin.kat + '">' + termin.label + '</span>' +
     (d.TERMIN ? '<span class="sip-pill">Teslim ' + String(d.TERMIN).slice(8, 10) + '.' + String(d.TERMIN).slice(5, 7) + '</span>' : '') +
-    (d.KAYNAK && d.KAYNAK !== 'LİSTE' ? '<span class="kaynak-pill">' + d.KAYNAK + '</span>' : '');
+    (d.KAYNAK && d.KAYNAK !== 'LİSTE' && d.KAYNAK !== 'SOFALINE' ? '<span class="kaynak-pill">' + d.KAYNAK + '</span>' : '');
   meta.appendChild(sipRow);
   
   // Ürün adı
@@ -1140,6 +1163,14 @@ header .kpi-ikon{font-size:14px;margin-bottom:2px}
 .modal .btn{background:#F3EFE7;color:#1d2230}
 .modal .btn-primary{background:#F28C38;color:#fff}
 .toast{background:#1d2230;color:#fff}
+/* firma butonları (29.12.2026) — paketleme/yükleme butonlarıyla aynı mantık */
+.firmabar{display:flex;gap:9px;margin:0 0 12px}
+.firmabar button{flex:1;min-width:0;padding:13px 6px 11px;border-radius:14px;border:2px solid var(--f);background:#fff;color:var(--f);font:inherit;font-size:17px;font-weight:900;cursor:pointer}
+.firmabar button small{display:block;font-size:11px;font-weight:700;margin-top:2px}
+.firmabar button.on{background:var(--f);color:#fff;box-shadow:0 5px 14px rgba(29,34,48,.22)}
+.firmabar .f-ziv{--f:#c2560c}.firmabar .f-sof{--f:#0f766e}
+body.sofaline header{background:#0d4f4a}
+body.sofaline .sekme-row,.sekme-row[hidden]{display:none}
 </style>
 <script>
 // Tema B: sayaçlar koyu başlığın içine
